@@ -29,12 +29,12 @@
   - [コードセクション: LineWorld を PPO で学習する](#ppo-code)
 - [11. GRPO](#grpo)
   - [コードセクション: Renju の trajectory-group GRPO](#grpo-code)
-- [14. まとめ](#summary)
+- [12. まとめ](#summary)
 
 <a id="notation"></a>
 ## 記法
 
-この文書では，対応する確率変数と実現値がある場合，原則として確率変数を大文字，その実現値を対応する小文字で表す．例えば，状態を表す確率変数を $S_t$，実際に観測された状態を $s_t$ と書く．ただし，価値関数 $V_\pi$，行動価値関数 $Q_\pi$，Advantage $A_\pi$，収益 $G_t$ などについては，強化学習で一般的な表記を優先する．同じ文字の場合は，添字，引数，アクセントで意味を区別する．
+この文書では，対応する確率変数と実現値がある場合，原則として確率変数を大文字，その実現値を対応する小文字で表す．例えば，状態を表す確率変数を $S_t$，実際に観測された状態を $s_t$ と書く．ただし，価値関数 $V_\pi$，行動価値関数 $Q_\pi$，advantage $A_\pi$，収益 $G_t$ などについては，強化学習で一般的な表記を優先する．同じ文字の場合は，添字，引数，アクセントで意味を区別する．
 
 | 記号                                    | 意味                                     |
 | ------------------------------------- | -------------------------------------- |
@@ -88,7 +88,7 @@
 これを終端 まで繰り返す \\
 \end{gathered}
 ```
-このように，次の状態や報酬が現在の状態と行動のみで決定される時系列のことを，マルコフ決定過程（Markov Decision Process, MDP）と呼ぶ．また方策 $\pi(a | s)$ は、状態 $s$ が与えられたときの行動 $a$ に対する条件付き確率分布とする．
+このように，過去の履歴が与える追加情報を必要とせず，次状態と報酬の条件付き分布が現在の状態と行動だけで定まる時系列のことを，マルコフ決定過程（Markov Decision Process, MDP）と呼ぶ．また方策 $\pi(a | s)$ は，状態 $s$ が与えられたときの行動 $a$ に対する条件付き確率分布とする．
 ```math
 \begin{align}
 S_t&: 現在の状態 \\
@@ -100,7 +100,7 @@ S_{t+1}&: 次の状態 \\
 ```
 このようにして，軌跡(trajectory)が
 ```math
-\tau = \left( S_0​,A_0​,R_1​,S_{1​},A_{1}​,R_2​​,\ldots,S_t​,A_t,R_{t+1}​​,\ldots,R_{T},S_{T}​\right)
+\tau = \left( S_0,A_0,R_1,S_{1},A_{1},R_2,\ldots,S_t,A_t,R_{t+1},\ldots,S_{T-1},A_{T-1},R_{T},S_{T}\right)
 ```
 生成される．この書き方がプログラムに馴染む定義であり，こちらを採用する．
 エージェントは現在の状態 $s$ を観測し，方策 $\pi(a \mid s)$によって，行動 $a$ を選択する．そして，MDPを仮定すると，状態遷移確率 $p(s' \mid s, a)$ によって次の状態 $s'$ へと遷移し，報酬関数 $r\left(s,a,s'\right)$ により報酬が得られる．
@@ -110,7 +110,7 @@ S_{t+1}&: 次の状態 \\
 
 終端時刻 $T$ までの軌跡 $\tau$ に対して，ある時刻 $t$ から将来得られる報酬の合計をリターンまたは収益と呼び，
 ```math
-G_{t}​​ = \gamma^0 R_{t+1} + \gamma R_{t+2} + \gamma^2 R_{t+3} + \dots + \gamma^{T-t-1} R_{T}
+G_{t} = \gamma^0 R_{t+1} + \gamma R_{t+2} + \gamma^2 R_{t+3} + \dots + \gamma^{T-t-1} R_{T}
 ```
 と書く．和の記号で書くと
 ```math
@@ -142,7 +142,7 @@ G_{t} = R_{t+1} + \gamma\ G_{t+1}
 状態価値関数 $V_\pi(s)$は，状態 $s$ から方策 $\pi$ に従って行動した時のリターンの期待値である．
 ```math
 \begin{align}
-V_\pi(s) & := \mathbb{E}_\pi\left[G_t\mid S_t=s\right]　\\
+V_\pi(s) & := \mathbb{E}_\pi\left[G_t\mid S_t=s\right]\\
 &= \mathbb{E}_\pi\left[\sum_{k=0}^{T-t-1} \gamma^k R_{t+k+1} \mid S_t=s \right]
 \end{align}
 ```
@@ -259,13 +259,13 @@ Q_\pi(s, a)
 ```math
 a^* = \arg \underset{a}{\max} Q_\pi(s, a)
 ```
-を計算する．このため，行動候補が離散的で，最善手がはっきりしている問題に強い．しかしながら，行動空間が非常に大きい場合や連続値の場合に扱いづらい．例えば行動空間が $-1 \le a \le 1$ だと，行動 $0.999$ の価値， $0.998 $ の価値を計算する必要があり，困難である．さらに，最適行動決定の際，価値最大化を行うために，価値の過大評価が起きやすく，価値の誤差が行動選択に直接影響してしまう．シンプルな設定では理論的な収束性を議論しやすいという利点もある．代表例は Q-Learning，DQN，SARSA である．
+を計算する．このため，行動候補が離散的で，最善手がはっきりしている問題に強い．しかしながら，行動空間が非常に大きい場合や連続値の場合に扱いづらい．例えば行動空間が $-1 \le a \le 1$ だと，行動 $0.999$の価値， $0.998 $の価値を計算する必要があり，困難である．さらに，最適行動決定の際，価値最大化を行うために，価値の過大評価が起きやすく，価値の誤差が行動選択に直接影響してしまう．シンプルな設定では理論的な収束性を議論しやすいという利点もある．代表例は Q-Learning，DQN，SARSA である．
 
 <a id="policy-based"></a>
 ### 方策ベース
 方策ベースでは，行動を選ぶ方策 $\pi_{\theta}$ ，「状態 $s$ で，どの行動 $a$ をどれくらいの確率で選ぶか」を学習している．これにより，最終的に欲しい方策を直接学習できる点， 確率的な方策や連続的な行動を自然に扱える点が優れている点となる．
 一方で，現在の方策 $\pi_{\theta}$ で行動し，得られた報酬で更新を行うため，現在の方策で集めたデータが重要となり，On-policyになりやすく，データ効率が悪くなりやすい．例えば，報酬が大きかったり，小さかったりすると，勾配が振り幅が大きくなるため，学習が不安定となる．そして，
-方策ベースの手法では，基本的に，将来報酬の期待値を最大化するため，どの行動が本当に良かったのかという credit assignment が難しいという点もある．代表例は REINFORCE，actor-critic，PPO，GRPO である．
+方策ベースの手法では，基本的に，将来報酬の期待値を最大化するため，どの行動が本当に良かったのかという credit assignment が難しいという点もある．代表例は REINFORCE，Actor-Critic，PPO，GRPO である．
 
 <a id="policy-gradient"></a>
 ## 7. Policy Gradient
@@ -276,7 +276,7 @@ a^* = \arg \underset{a}{\max} Q_\pi(s, a)
 ```math
 \begin{align}
 J_\pi(\theta) & = \mathbb{E}_{\tau \sim \pi_\theta}[G_0] \\
-& = \mathbb{E}_{\tau \sim \pi_\theta}\left[ \sum_{k=0}^{T} \gamma^k R_{k+1}
+& = \mathbb{E}_{\tau \sim \pi_\theta}\left[ \sum_{k=0}^{T-1} \gamma^k R_{k+1}
 \right]
 \end{align}
 ```
@@ -284,7 +284,7 @@ J_\pi(\theta) & = \mathbb{E}_{\tau \sim \pi_\theta}[G_0] \\
 ```math
 \nabla_\theta J_\pi(\theta)
 = \mathbb{E}_{\tau \sim \pi_\theta}
-\left[
+\left[ \sum_{k=0}^{T-1}
 \nabla_\theta \log \pi_\theta(a_t \mid s_t)\ G_0
 \right]
 ```
@@ -294,45 +294,45 @@ J_\pi(\theta) & = \mathbb{E}_{\tau \sim \pi_\theta}[G_0] \\
 ```
 となる．
 ここで $\nabla_\theta \pi_\theta(a_t \mid s_t)$ は，方策の確率 $\pi_\theta(a_t \mid s_t)$ を大きくする方向となる．そのため，方策勾配とは，「良かった行動の確率を上げ，悪かった行動の確率を下げる」方向となる．
-収益 $G_0$ が正なら $\log\pi_\theta(a_t \mid s_t)$ を大きくする方向に更新し，収益 $G_0$ が負なら小さくする方向に更新する．そのため，報酬の分散が大きいと，それが直接更新方向に影響を及ぼすため，学習が不安定になりやすい．そこで，報酬の分散を減らすようにしたのが，REINFORCEやbaseline導入やactor-critic という手法である．
+収益 $G_0$ が正なら $\log\pi_\theta(a_t \mid s_t)$ を大きくする方向に更新し，収益 $G_0$ が負なら小さくする方向に更新する．そのため，報酬の分散が大きいと，それが直接更新方向に影響を及ぼすため，学習が不安定になりやすい．そこで，報酬の分散を減らすようにしたのが，REINFORCEやbaseline導入やActor-Critic という手法である．
 REINFORCEでは，目的関数の一部である $G_0$ を $G_{t}$ に変更した手法である．
 収益 $G_0$ は初期状態から将来 $(t=T)$ までの報酬の合計期待値となる．しかし，時刻 $t$ の現在状態において，初期状態から現在時刻までの報酬は，エージェントが取りうる行動の良し悪しとは関係ない．現在から将来までの報酬の合計期待値 $G_{t}$ を利用しても，方策勾配
 ```math
 \nabla_\theta J(\theta)
 = \mathbb{E}_{\tau \sim \pi_\theta}
-\left[
+\left[ \sum_{k=0}^{T-1}
 \nabla_\theta \log \pi_\theta(a_t \mid s_t)\ G_0
 \right]
 = \mathbb{E}_{\tau \sim \pi_\theta}
-\left[
+\left[ \sum_{k=0}^{T-1}
 \nabla_\theta \log \pi_\theta(a_t \mid s_t)\ G_t\right]
 ```
 が等価となることを証明した．時刻 $t$ について，軌跡全体の報酬を
 ```math
 G_0 = \sum_{k=0}^{T-1} \gamma^k R_{k+1}= \sum_{k=0}^{t-1} \gamma^k R_{k+1} + \sum_{k=t}^{T-1} \gamma^k R_{k+1}
-```
+``` 
 と分解することより，
 ```math
 \begin{align}
 \nabla_\theta J(\theta)
 & = \mathbb{E}_{\tau \sim \pi_\theta}
-\left[
+\left[ \sum_{k=0}^{T-1}
 \nabla_\theta \log \pi_\theta(a_t \mid s_t)\ G_0
 \right]\\
 & = \mathbb{E}_{\tau \sim \pi_\theta}
-\left[
-\nabla_\theta \log \pi_\theta(a_t \mid s_t)\ \sum_{k=0}^{t-1} \gamma^k R_{k-1} 
+\left[ \sum_{k=0}^{T-1}
+\nabla_\theta \log \pi_\theta(a_t \mid s_t)\ \sum_{k=0}^{t-1} \gamma^k R_{k+1} 
 \right] + \mathbb{E}_{\tau \sim \pi_\theta}
-\left[
-\nabla_\theta \log \pi_\theta(a_t \mid s_t)\ \sum_{k=t}^{T} \gamma^k R_{k-1} 
+\left[ \sum_{k=0}^{T-1}
+\nabla_\theta \log \pi_\theta(a_t \mid s_t)\ \sum_{k=t}^{T-1} \gamma^k R_{k+1} 
 \right]\\
 & = 0 + \mathbb{E}_{\tau \sim \pi_\theta}
-\left[
+\left[ \sum_{k=0}^{T-1}
 \nabla_\theta \log \pi_\theta(a_t \mid s_t)\ G_t\right]
 \end{align}
 ```
 となる．ここで，第1項が0となるのは Expected Grad-Log-Prob (EGLP) lemma より[こちら](https://spinningup.openai.com/en/latest/spinningup/extra_pg_proof1.html)を参照．
-$G_t$ は，現在からの報酬となるので，the **reward-to-go** from that pointと呼ばれる．
+$G_t$ は，現在からの報酬となるので，the**reward-to-go**from that pointと呼ばれる．
 さらに，(EGLP) lemmaより，行動 $a$に依存しない関数であればどのような値を引いても方策勾配は変化しないことにより，以下のようにbaseline関数 $b(S_t)$ を導入したもの
 ```math
 \nabla_\theta J(\theta)
@@ -386,9 +386,9 @@ L_\pi(\theta) = - \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}
 このように，方策勾配法はOn-policy で，学習が不安定になりやすいことから，安定した更新手法の研究が進んだ．他には，Natural policy gradientという方策の自然勾配を使用する手法や，Trust Region Policy Optimization (TRPO)がある．
 
 <a id="reinforce-code"></a>
-### コードセクション: REINFORCE　を最小構成で実装する
+### コードセクション: REINFORCEを最小構成で実装する
 
-ここでは，方策勾配法を自分で実装できるようになることを目的として，外部の強化学習環境に依存しない小さな例を紹介すする．
+ここでは，方策勾配法を自分で実装できるようになることを目的として，外部の強化学習環境に依存しない小さな例を紹介する．
 扱う環境は `LineWorld` とする．エージェントは一次元のマス上におり，左端へ到達すると $-1$，右端へ到達すると $+1$ の報酬を得る．
 
 | 状態 | 0 | 1 | 2 | 3 | 4 |
@@ -400,8 +400,8 @@ L_\pi(\theta) = - \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}
 行動0: 左へ移動
 行動1: 右へ移動
 開始位置: 状態2（start）
-ゴール条件: 状態0または状態4に到達したら終了、など
-報酬設計: 左端（状態0）で-1、右端（状態4）で+1
+ゴール条件: 状態0または状態4に到達したら終了，など
+報酬設計: 左端（状態0）で-1，右端（状態4）で+1
 ```
 
 実装する処理は次の7段階である．
@@ -430,7 +430,7 @@ torch.manual_seed(0)
 
 
 class LineWorld:
-    """0が負け、4が勝ちとなる5マスの環境。"""
+    """0が負け，4が勝ちとなる5マスの環境．"""
 
     def __init__(self, max_steps: int = 8) -> None:
         self.max_steps = max_steps
@@ -443,7 +443,7 @@ class LineWorld:
         return self.position
 
     def step(self, action: int) -> tuple[int, float, bool]:
-        # 環境の状態遷移には勾配を流さない。
+        # 環境の状態遷移には勾配を流さない．
         # 行動0なら左へ移動, 1なら右へ移動
         self.position += -1 if action == 0 else 1
         self.steps += 1
@@ -459,7 +459,7 @@ class LineWorld:
 
 
 class Policy(nn.Module):
-    """状態sを、左右2行動のlogitsへ変換する方策 π_θ(a|s)。"""
+    """状態sを，左右2行動のlogitsへ変換する方策 π_θ(a|s)．"""
 
     def __init__(self) -> None:
         super().__init__()
@@ -480,7 +480,7 @@ class Episode:
 
 
 def collect_episode(env: LineWorld, policy: Policy) -> Episode:
-    """更新前の現在方策を使って、trajectoryを1本収集する。"""
+    """更新前の現在方策を使って，trajectoryを1本収集する．"""
     states: list[int] = []
     actions: list[int] = []
     rewards: list[float] = []
@@ -491,10 +491,10 @@ def collect_episode(env: LineWorld, policy: Policy) -> Episode:
     while not done:
         state_tensor = torch.tensor([state], dtype=torch.long)
 
-        # trajectory収集中にはパラメータ更新を行わない。
+        # trajectory収集中にはパラメータ更新を行わない．
         with torch.no_grad():
             logits = policy(state_tensor)
-            # logitsから、各選択肢のカテゴリカル分布（離散確率分布）作成
+            # logitsから，各選択肢のカテゴリカル分布（離散確率分布）作成
             # .sample()	確率に従って選択肢をランダムに選ぶ
             # .log_prob(x)	選んだ選択肢の対数確率を返す
             distribution = Categorical(logits=logits)
@@ -510,7 +510,7 @@ def collect_episode(env: LineWorld, policy: Policy) -> Episode:
 
 
 def reward_to_go(rewards: list[float], gamma: float) -> torch.Tensor:
-    """G_t = R_{t+1} + γ G_{t+1} を後ろから計算する。"""
+    """G_t = R_{t+1} + γ G_{t+1} を後ろから計算する．"""
     returns = [0.0] * len(rewards)
     running_return = 0.0
 
@@ -527,7 +527,7 @@ def train_step(
     episodes: list[Episode],
     gamma: float,
 ) -> dict[str, float]:
-    """収集済みtrajectoryから、方策を1回更新する。"""
+    """収集済みtrajectoryから，方策を1回更新する．"""
     all_states: list[int] = []
     all_actions: list[int] = []
     all_returns: list[torch.Tensor] = []
@@ -541,23 +541,23 @@ def train_step(
     actions = torch.tensor(all_actions, dtype=torch.long)
     returns = torch.cat(all_returns)
 
-    # b(S_t) の簡単な例として、バッチ内リターンの平均を使う。
+    # b(S_t) の簡単な例として，バッチ内リターンの平均を使う．
     baseline = returns.mean()
     advantages = returns - baseline
 
-    # advantageは報酬から作った学習ターゲットであり、
-    # 方策側から勾配を流してはいけない。
+    # advantageは報酬から作った学習ターゲットであり，
+    # 方策側から勾配を流してはいけない．
     advantages = advantages.detach()
 
     # 現在の状況から方策
     logits = policy(states)
     distribution = Categorical(logits=logits)
 
-    # log π_θ(a_t|s_t): 実際に選択した行動の対数確率だけを取り出す。
+    # log π_θ(a_t|s_t): 実際に選択した行動の対数確率だけを取り出す．
     selected_log_probs = distribution.log_prob(actions)
 
     # L_π(θ) = -E[log π_θ(a_t|s_t) A_t]
-    # 最大化を行いたいので、マイナスをつけて最小化を行う。
+    # 最大化を行いたいので，マイナスをつけて最小化を行う．
     policy_loss = -(selected_log_probs * advantages).mean()
 
     optimizer.zero_grad()
@@ -574,7 +574,7 @@ def train_step(
 
 def action_probabilities(policy: Policy, state: int = 2) -> list[float]:
     with torch.no_grad():
-        # Batch_size, 2（出力次元、右か左の行動ロジット）
+        # Batch_size, 2（出力次元，右か左の行動ロジット）
         logits = policy(torch.tensor([state], dtype=torch.long))
         # squeeze(0)（バッチ次元を削除） tolist()（Pythonのリストへ）
         return torch.softmax(logits, dim=-1).squeeze(0).tolist()
@@ -586,7 +586,7 @@ def main() -> None:
     optimizer = torch.optim.Adam(policy.parameters(), lr=3e-2)
 
     for iteration in range(300):
-        # 更新するたびに、更新後の方策で新しいデータを集め直す。
+        # 更新するたびに，更新後の方策で新しいデータを集め直す．
         episodes = [collect_episode(env, policy) for _ in range(32)]
         metrics = train_step(policy, optimizer, episodes, gamma=0.99)
 
@@ -680,7 +680,7 @@ selected_log_probs = distribution.log_prob(actions)
 
 この例のadvantageは環境報酬だけから計算しているため，もともと勾配を持たない．それでも `detach()` を明示することで，「advantageは方策を更新するための固定ターゲットである」という実装上の境界を表している．Actor-Criticで価値モデルからadvantageを計算する場合は，この切り離しを忘れると方策損失から価値モデルへ意図しない勾配が流れる可能性がある．
 
-<a id="reinforce-actor-critic"></a>
+<a id="reinforce-Actor-Critic"></a>
 #### この最小実装をActor-Criticへ拡張するには
 
 現在は，
@@ -803,7 +803,7 @@ advantages = returns - baseline
 
 ```python
 class ValueModel(nn.Module):
-    """状態sから状態価値 V_φ(s) を出力するCritic。"""
+    """状態sから状態価値 V_φ(s) を出力するCritic．"""
 
     def __init__(self) -> None:
         super().__init__()
@@ -876,7 +876,7 @@ def compute_gae(
     gamma: float,
     gae_lambda: float,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """1本のtrajectoryについてGAEとValue学習ターゲットを返す。"""
+    """1本のtrajectoryについてGAEとValue学習ターゲットを返す．"""
     not_done = 1.0 - dones
 
     # δ_t = r_{t+1} + γ(1-d_t)V(s_{t+1}) - V(s_t)
@@ -885,12 +885,12 @@ def compute_gae(
     advantages = torch.zeros_like(rewards)
     running_advantage = torch.tensor(0.0, dtype=rewards.dtype)
 
-    # A_t = δ_t + γλ(1-d_t)A_{t+1} を終端側から計算する。
+    # A_t = δ_t + γλ(1-d_t)A_{t+1} を終端側から計算する．
     for t in reversed(range(len(rewards))):
         running_advantage = (deltas[t] + gamma * gae_lambda * not_done[t] * running_advantage)
         advantages[t] = running_advantage
 
-    # A_t = Q_t - V(s_t) より、Criticの教師信号は A_t + V(s_t)。
+    # A_t = Q_t - V(s_t) より，Criticの教師信号は A_t + V(s_t)．
     value_targets = advantages + values
     return advantages, value_targets
 ```
@@ -932,7 +932,7 @@ def train_step_with_gae(
         next_states = torch.tensor(episode.next_states, dtype=torch.long)
         dones = torch.tensor(episode.dones, dtype=torch.float32)
 
-        # GAEは今回の更新で固定して使うターゲットなので勾配を持たせない。
+        # GAEは今回の更新で固定して使うターゲットなので勾配を持たせない．
         with torch.no_grad():
             values = value_model(states)
             next_values = value_model(next_states)
@@ -955,8 +955,8 @@ def train_step_with_gae(
     advantages = torch.cat(all_advantages)
     value_targets = torch.cat(all_value_targets)
 
-    # Advantageのスケールを揃えて方策更新を安定させる。
-    # GAEで得られたAdvantageの平均を0、標準偏差を1に正規化して、方策勾配の大きさを安定させる処理
+    # advantageのスケールを揃えて方策更新を安定させる．
+    # GAEで得られたadvantageの平均を0，標準偏差を1に正規化して，方策勾配の大きさを安定させる処理
     advantages = (advantages - advantages.mean()) / (
         advantages.std(unbiased=False) + 1e-8
     )
@@ -965,10 +965,10 @@ def train_step_with_gae(
     selected_log_probs = distribution.log_prob(actions)
     predicted_values = value_model(states)
 
-    # Actor: GAEが正の行動を強化し、負の行動を抑制する。
+    # Actor: GAEが正の行動を強化し，負の行動を抑制する．
     policy_loss = -(selected_log_probs * advantages.detach()).mean()
 
-    # Critic: GAEから作ったvalue targetへ状態価値を近づける。
+    # Critic: GAEから作ったvalue targetへ状態価値を近づける．
     value_loss = torch.nn.functional.mse_loss(
         predicted_values,
         value_targets.detach(),
@@ -1053,16 +1053,16 @@ L_{\mathrm{TRPO}}(\theta) = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[\
 & = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[\frac{\pi_{\theta}(a_t\mid s_t)}{\pi_{\theta_{\rm old}}(a_t\mid s_t)} \nabla_\theta \log \pi_{\theta}(a\mid s) A_{\pi_{\theta_{\rm old}}}(s_t,a_t)  \right] \\
 \end{align}
 ```
-となる。ここで，probability ratio を
+となる．ここで，probability ratio を
 ```math
 \rho(\theta) = \frac{\pi_{\theta}(a\mid s)}{\pi_{\theta_{\rm old}}(a\mid s)}
 ```
 とすると， $\rho(\theta_{\rm old})=1$ となる．従って，
 ```math
 \begin{align}
-\nabla_\theta L_{\mathrm{TRPO}}(\theta)\Big|_{\theta=\theta_{\rm old}}　
-& = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[ \nabla_\theta \log \pi_{\theta}(a_t\mid s_t) A_{\pi_{\theta_{\rm old}}}(s_t,a_t)  \right]\Big|_{\theta=\theta_{\rm old}}　 \\
-& = \nabla_\theta J(\theta)\Big|_{\theta=\theta_{\rm old}}　
+\nabla_\theta L_{\mathrm{TRPO}}(\theta)\Big|_{\theta=\theta_{\rm old}}
+& = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[ \nabla_\theta \log \pi_{\theta}(a_t\mid s_t) A_{\pi_{\theta_{\rm old}}}(s_t,a_t)  \right]\Big|_{\theta=\theta_{\rm old}} \\
+& = \nabla_\theta J(\theta)\Big|_{\theta=\theta_{\rm old}}
 \end{align}
 ```
 となる．TRPO の代理目的関数は，古い方策のデータ上で「良かった行動の確率を上げ，悪かった行動の確率を下げる」ものである．実際の実装では，自動微分を考慮すると，方策損失は，
@@ -1078,7 +1078,7 @@ L(\theta) = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[\frac{\pi_{\theta
 <a id="ppo"></a>
 ## 10. PPO
 
-このように，方策ベースの強化学習において，勾配方策をそのまま使うと，1回の更新で方策が大きく変わりすぎることがある．
+このように，方策ベースの強化学習において，方策勾配をそのまま使うと，1回の更新で方策が大きく変わりすぎることがある．
 そして，方策が急に変わると，集めた On-policy データがすぐ古くなり，学習が不安定になる点がある．TRPOの良いアイデアを引き継ぎながら，1次精度の最適化手法で提案されたのが Proximal Policy Optimization (PPO)である．
 TRPOのアイデアである，更新前の方策 $\pi_{\theta_{\rm old}}$ と，更新中の方策 $\pi_\theta$ の確率比
 ```math
@@ -1104,12 +1104,14 @@ L_{\mathrm{PPO}}(\theta)
 - advantage が正の行動は，確率を上げたい
 - advantage が負の行動は，確率を下げたい
 - ただし，一度に大きく変えすぎると壊れるので，確率比を clip する
-- 良くなりすぎる方向は打ち切る  （クリップすると $\theta$ 依存がないので勾配0）
-- 悪くなる方向はそのまま罰する　（クリップしても $r_t(\theta)$ が悪すぎなら反映）
+- $\hat{A} > 0$の場合，選択行動の確率を上げたいが，$\rho_t \ge 1 + \epsilon$となる改善は頭打ちにする．
+- $\hat{A} < 0$の場合，選択行動の確率を下げたいが，$\rho_t \le 1 - \epsilon$となる改善は頭打ちにする．
+- 反対方向の悪化は，基本的に目的関数へ残る．
+
 また，TRPOからの改善として，KLダイバージェンスをロスに入れる手法もここで提案された．
-PPOは基本的に，actor-critic で用いられ，この場合，状態価値関数 $V_\pi$ がcritic となる．
+PPOは基本的に，Actor-Critic で用いられ，この場合，状態価値関数 $V_\pi$ がcritic となる．
 PPOにおけるadvantage の推定には，Generalized Advantage Estimation (GAE)が用いられる．
-- Entropy正則化を行うことで、方策が早い段階で特定の行動だけに偏ることを防ぎ、探索を維持することが可能である．
+- Entropy正則化を行うことで，方策が早い段階で特定の行動だけに偏ることを防ぎ，探索を維持することが可能である．
 
 <a id="ppo-code"></a>
 ### コードセクション: LineWorldをPPOで学習する
@@ -1144,7 +1146,7 @@ def build_ppo_batch(
     all_advantages: list[torch.Tensor] = []
     all_value_targets: list[torch.Tensor] = []
 
-    # π_old と V_oldから作る値は、PPO更新中はすべて固定する。
+    # π_old と V_oldから作る値は，PPO更新中はすべて固定する．
     with torch.no_grad():
         for episode in episodes:
             states = torch.tensor(episode.states, dtype=torch.long)
@@ -1179,7 +1181,7 @@ def build_ppo_batch(
     advantages = torch.cat(all_advantages)
     value_targets = torch.cat(all_value_targets)
 
-    # GAEで得られたAdvantageの平均を0、標準偏差を1に正規化して、方策勾配の大きさを安定させる処理
+    # GAEで得られたadvantageの平均を0，標準偏差を1に正規化して，方策勾配の大きさを安定させる処理
     advantages = (advantages - advantages.mean()) / (
         advantages.std(unbiased=False) + 1e-8
     )
@@ -1212,7 +1214,7 @@ def ppo_update(
     last_value_loss = 0.0
     last_clip_fraction = 0.0
 
-    # 同じ pi_old のデータを複数epoch使う。
+    # 同じ pi_old のデータを複数epoch使う．
     for _ in range(update_epochs):
         permutation = torch.randperm(num_steps)
 
@@ -1229,7 +1231,7 @@ def ppo_update(
             current_log_probs = current_distribution.log_prob(actions)
 
             # ρ_t(θ) = π_θ(a_t|s_t) / π_old(a_t|s_t)
-            # 確率の除算ではなく、log probabilityの差をexpする。
+            # 確率の除算ではなく，log probabilityの差をexpする．
             ratios = torch.exp(current_log_probs - old_log_probs)
 
             unclipped_objective = ratios * advantages
@@ -1239,7 +1241,7 @@ def ppo_update(
                 1.0 + clip_eps,
             ) * advantages
 
-            # PPOは目的関数を最大化するため、損失では負号を付ける。
+            # PPOは目的関数を最大化するため，損失では負号を付ける．
             policy_loss = -torch.min(
                 unclipped_objective,
                 clipped_objective,
@@ -1252,8 +1254,8 @@ def ppo_update(
                 value_targets,
             )
 
-            # 方策が早い段階で特定の行動だけに偏ることを防ぎ、探索を維持するために
-            # Entropyを最大化したいので、最小化するlossでは負号を付ける。
+            # 方策が早い段階で特定の行動だけに偏ることを防ぎ，探索を維持するために
+            # Entropyを最大化したいので，最小化するlossでは負号を付ける．
             entropy = current_distribution.entropy().mean()
             total_loss = (
                 policy_loss
@@ -1298,10 +1300,10 @@ def train_ppo() -> None:
     )
 
     for iteration in range(300):
-        # 1. 現在方策π_oldでon-policyデータを収集する。
+        # 1. 現在方策π_oldでon-policyデータを収集する．
         episodes = [collect_episode(env, policy) for _ in range(32)]
 
-        # 2. old log probabilityとGAEを一度だけ計算して固定する。
+        # 2. old log probabilityとGAEを一度だけ計算して固定する．
         batch = build_ppo_batch(
             policy=policy,
             value_model=value_model,
@@ -1310,7 +1312,7 @@ def train_ppo() -> None:
             gae_lambda=0.95,
         )
 
-        # 3. 同じデータを使って方策を複数epoch更新する。
+        # 3. 同じデータを使って方策を複数epoch更新する．
         metrics = ppo_update(
             policy=policy,
             value_model=value_model,
@@ -1398,7 +1400,7 @@ flowchart LR
 <a id="grpo"></a>
 ## 11. GRPO
 
-GRPO はdeepseek における強化学習で提案された手法である．GRPO は PPO に近い方策更新を行うが，Critic による価値推定の代わりに，グループ内の相対評価で advantage を作る．同じ入力や同じ状態から $G$ 個の出力をサンプルする．
+GRPO はDeepSeek における強化学習で提案された手法である．GRPO は PPO に近い方策更新を行うが，Critic による価値推定の代わりに，グループ内の相対評価で advantage を作る．同じ入力や同じ状態から $G$ 個の出力をサンプルする．
 ```math
 a_1, a_2, \dots, a_G
 \sim \pi_{\theta_{\rm old}}(\cdot \mid s)
@@ -1974,7 +1976,7 @@ clipped policy loss + KL - entropyでpolicyを更新
 ```
 
 <a id="summary"></a>
-## 14. まとめ
+## 12. まとめ
 
 強化学習では，将来得られる報酬の合計を最大化するように方策を学習する．価値ベースは価値関数を学習し，方策ベースは行動を選ぶ確率分布そのものを学習する．
 
