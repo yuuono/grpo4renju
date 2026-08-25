@@ -283,7 +283,7 @@ J_\pi(\theta) & = \mathbb{E}_{\tau \sim \pi_\theta}[G_0] \\
 \right]
 \end{align}
 ```
-であり，方策勾配定理より，この目的関数における方策勾配は， 
+であり，方策勾配定理 [\[3\]](#ref-3) より，この目的関数における方策勾配は， 
 ```math
 \nabla_\theta J_\pi(\theta)
 = \mathbb{E}_{\tau \sim \pi_\theta}
@@ -298,7 +298,7 @@ J_\pi(\theta) & = \mathbb{E}_{\tau \sim \pi_\theta}[G_0] \\
 となる．
 ここで $\nabla_\theta \pi_\theta(a_t \mid s_t)$ は，方策の確率 $\pi_\theta(a_t \mid s_t)$ を大きくする方向となる．そのため，方策勾配とは，「良かった行動の確率を上げ，悪かった行動の確率を下げる」方向となる．
 収益 $G_0$ が正なら $\log\pi_\theta(a_t \mid s_t)$ を大きくする方向に更新し，収益 $G_0$ が負なら小さくする方向に更新する．そのため，報酬の分散が大きいと，それが直接更新方向に影響を及ぼすため，学習が不安定になりやすい．そこで，報酬の分散を減らすようにしたのが，REINFORCEやbaseline導入やActor-Critic という手法である．
-REINFORCEでは，目的関数の一部である $G_0$ を $G_{t}$ に変更した手法である．
+REINFORCE [\[2\]](#ref-2) では，目的関数の一部である $G_0$ を $G_{t}$ に変更した手法である．
 収益 $G_0$ は初期状態から将来 $(t=T)$ までの報酬の合計期待値となる．しかし，時刻 $t$ の現在状態において，初期状態から現在時刻までの報酬は，エージェントが取りうる行動の良し悪しとは関係ない．現在から将来までの報酬の合計期待値 $G_{t}$ を利用しても，方策勾配
 ```math
 \nabla_\theta J(\theta)
@@ -673,7 +673,7 @@ b_i = \frac{1}{M-1}\sum_{j \ne i} R_j
 3. したがって，baseline項の期待勾配はEGLP lemmaにより0になる．
 4. 結果として，方策勾配の期待値を変えずに分散を下げられる．
 
-この観点は，REINFORCEにおけるbaseline設計の実践的整理として，Kool and van Hoof (2019) でも議論されている．
+この観点は，REINFORCEにおけるbaseline設計の実践的整理として，Kool and van Hoof (2019) [\[1\]](#ref-1) でも議論されている．
 
 同一trajectory内の別時刻の $G_{i,u}$ は，時刻 $t$ の行動 $A_{i,t}$ の結果を含み得る．したがって，全trajectory・全時刻のreturnを平坦化して，
 ```python
@@ -723,7 +723,7 @@ selected_log_probs = distribution.log_prob(actions)
 この例のadvantageは環境報酬だけから計算しているため，もともと勾配を持たない．それでも `detach()` を明示することで，「advantageは方策を更新するための固定ターゲットである」という実装上の境界を表している．Actor-Criticで価値モデルからadvantageを計算する場合は，この切り離しを忘れると方策損失から価値モデルへ意図しない勾配が流れる可能性がある．
 
 <a id="reinforce-Actor-Critic"></a>
-#### この最小実装をActor-Criticへ拡張するには
+#### この最小実装をActor-Critic [\[4\]](#ref-4) へ拡張するには
 
 現在は，
 
@@ -788,7 +788,8 @@ iteration= 50 ... return=+0.990 P(left)=0.000 P(right)=1.000
 実際に，方策損失
 ```math
 L_\pi(\theta) = - \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}
-\left[ \log \pi_\theta(a_t \mid s_t)\ A_\pi\left(s_t, a_t\right)
+\left[ \sum_{t=0}^{T-1}
+\log \pi_\theta(a_t \mid s_t)\ A_\pi\left(s_t, a_t\right)
 \right]
 ```
 を最小化する際，advantage 関数 $A_\pi\left(s_t, a_t\right)=Q_\pi(s, a) - V_\pi(s)$ を推定することが求められる．
@@ -821,7 +822,7 @@ TD法では，現在の状態価値関数 $V_\pi(s_t)$ を，現在の報酬 $r_
 ```
 と推定を行い，実際に得られた将来報酬を使用し，長期的な結果をよく反映する．一方で，多くのランダムな報酬を合計するため分散が大きく，学習が不安定になりやすい．TD誤差は低分散だがバイアスが大きくなりやすく，MC推定は低バイアスだが高分散になりやすい．
 この二つの間を取って，N-step advantage 推定という，Nステップまで実際の報酬を用い，Nステップ以降は，推定値を用いてブートストラップを行う手法もある．しかし，このようにバイアスと分散のトレードオフを調整する必要があり，Nステップを一つ決定する必要がある．
-そこで提案されたのが， Generalized Advantage Estimation(GAE)で，
+そこで提案されたのが， Generalized Advantage Estimation(GAE) [\[6\]](#ref-6) で，
 ```math
 \begin{align}
 \hat{A}^{GAE}_\pi(s_t, a_t) & = \sum_{k=0}^{T-t-1} (\gamma\lambda)^k \delta_{t+k} \\
@@ -1095,19 +1096,20 @@ GAE:
 
 <a id="trpo"></a>
 ## 9. TRPO
+Trust Region Policy Optimization (TRPO) は Schulman et al. [\[5\]](#ref-5) により提案された手法である．
 TRPOでは，ある方策 $\tilde{\pi}$と他の方策 $\pi$との収益期待値の差の公式
 ```math
 \mathbb{E}_{\tau \sim \tilde\pi_\theta}[G_0] = \mathbb{E}_{\tau \sim \pi_\theta}[G_0] + \mathbb{E}_{\tau \sim \tilde\pi_\theta}\left[ \sum_{k=0}^{T-1} \gamma^k A_\pi(s_k,a_k) \right]
 ```
 を元に，代理目的関数 (surrogate objective function) $L_{\mathrm{TRPO}}(\theta)$ として，
 ```math
-L_{\mathrm{TRPO}}(\theta) = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[\frac{\pi_{\theta}(a_t\mid s_t)}{\pi_{\theta_{\rm old}}(a_t\mid s_t)} A_{\pi_{\theta_{\rm old}}}(s_t,a_t)  \right]
+L_{\mathrm{TRPO}}(\theta) = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[\sum_{t=0}^{T-1}\frac{\pi_{\theta}(a_t\mid s_t)}{\pi_{\theta_{\rm old}}(a_t\mid s_t)} A_{\pi_{\theta_{\rm old}}}(s_t,a_t)  \right]
 ```
 を選ぶ．この代理目的関数の勾配は，初期状態では，元の収益期待値の勾配と等しく，1次精度近似となっている．具体的には，
 ```math
 \begin{align}
-\nabla_\theta L_{\mathrm{TRPO}}(\theta) & = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[  \frac{\nabla_\theta \pi_{\theta}(a_t\mid s_t)}{\pi_{\theta_{\rm old}}(a_t\mid s_t)} A_{\pi_{\theta_{\rm old}}}(s_t,a_t)  \right] \\
-& = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[\frac{\pi_{\theta}(a_t\mid s_t)}{\pi_{\theta_{\rm old}}(a_t\mid s_t)} \nabla_\theta \log \pi_{\theta}(a\mid s) A_{\pi_{\theta_{\rm old}}}(s_t,a_t)  \right] \\
+\nabla_\theta L_{\mathrm{TRPO}}(\theta) & = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[\sum_{t=0}^{T-1} \frac{\nabla_\theta \pi_{\theta}(a_t\mid s_t)}{\pi_{\theta_{\rm old}}(a_t\mid s_t)} A_{\pi_{\theta_{\rm old}}}(s_t,a_t)  \right] \\
+& = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[\sum_{t=0}^{T-1}\frac{\pi_{\theta}(a_t\mid s_t)}{\pi_{\theta_{\rm old}}(a_t\mid s_t)} \nabla_\theta \log \pi_{\theta}(a_t\mid s_t) A_{\pi_{\theta_{\rm old}}}(s_t,a_t)  \right] \\
 \end{align}
 ```
 となる．ここで，probability ratio を
@@ -1118,13 +1120,13 @@ L_{\mathrm{TRPO}}(\theta) = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[\
 ```math
 \begin{align}
 \nabla_\theta L_{\mathrm{TRPO}}(\theta)\Big|_{\theta=\theta_{\rm old}}
-& = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[ \nabla_\theta \log \pi_{\theta}(a_t\mid s_t) A_{\pi_{\theta_{\rm old}}}(s_t,a_t)  \right]\Big|_{\theta=\theta_{\rm old}} \\
+& = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[\sum_{t=0}^{T-1} \nabla_\theta \log \pi_{\theta}(a_t\mid s_t) A_{\pi_{\theta_{\rm old}}}(s_t,a_t)  \right]\Big|_{\theta=\theta_{\rm old}} \\
 & = \nabla_\theta J(\theta)\Big|_{\theta=\theta_{\rm old}}
 \end{align}
 ```
 となる．TRPO の代理目的関数は，古い方策のデータ上で「良かった行動の確率を上げ，悪かった行動の確率を下げる」ものである．実際の実装では，自動微分を考慮すると，方策損失は，
 ```math
-L(\theta) = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[\frac{\pi_{\theta}(a_t\mid s_t)}{\pi_{\theta_{\rm old}}(a_t\mid s_t)} A_{\pi_{\theta_{\rm old}}}(s_t,a_t)  \right]
+L(\theta) = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[\sum_{t=0}^{T-1}\frac{\pi_{\theta}(a_t\mid s_t)}{\pi_{\theta_{\rm old}}(a_t\mid s_t)} A_{\pi_{\theta_{\rm old}}}(s_t,a_t)  \right]
 ```
 となり，ここで， $\pi_{\theta}(a_t\mid s_t)$ は，ある特定の状態 $s_t$ 時にある特定の行動 $a_t$ が出る確率となる．
 そのため，古い方策での確率と，新しい方策での確率の比が係数となる．
@@ -1136,7 +1138,7 @@ L(\theta) = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[\frac{\pi_{\theta
 ## 10. PPO
 
 このように，方策ベースの強化学習において，方策勾配をそのまま使うと，1回の更新で方策が大きく変わりすぎることがある．
-そして，方策が急に変わると，集めた On-policy データがすぐ古くなり，学習が不安定になる点がある．TRPOの良いアイデアを引き継ぎながら，1次精度の最適化手法で提案されたのが Proximal Policy Optimization (PPO)である．
+そして，方策が急に変わると，集めた On-policy データがすぐ古くなり，学習が不安定になる点がある．TRPOの良いアイデアを引き継ぎながら，1次精度の最適化手法で提案されたのが Proximal Policy Optimization (PPO) [\[7\]](#ref-7) である．
 TRPOのアイデアである，更新前の方策 $\pi_{\theta_{\rm old}}$ と，更新中の方策 $\pi_\theta$ の確率比
 ```math
 \rho_t(\theta)
@@ -2058,10 +2060,19 @@ RenjuTransformer では，同じ局面から複数候補手を出し，TSS や�
 <a id="references"></a>
 ## 13. 参考文献
 
+本文中の `[n]` は，この節の文献番号を指す．
+
+<a id="ref-1"></a>
 1. Wouter Kool, Herke van Hoof, and Max Welling. BUY 4 REINFORCE SAMPLES, GET A BASELINE FOR FREE! In ICLR 2019 Workshop: Deep RL Meets Structured Prediction, 2019.
+<a id="ref-2"></a>
 2. Ronald J. Williams. Simple Statistical Gradient-Following Algorithms for Connectionist Reinforcement Learning. Machine Learning, 8(3-4):229-256, 1992.
+<a id="ref-3"></a>
 3. Richard S. Sutton, David McAllester, Satinder Singh, and Yishay Mansour. Policy Gradient Methods for Reinforcement Learning with Function Approximation. In Advances in Neural Information Processing Systems 12 (NIPS), 1999.
+<a id="ref-4"></a>
 4. Vijay R. Konda and John N. Tsitsiklis. Actor-Critic Algorithms. In Advances in Neural Information Processing Systems 12 (NIPS), 1999.
+<a id="ref-5"></a>
 5. John Schulman, Sergey Levine, Philipp Moritz, Michael Jordan, and Pieter Abbeel. Trust Region Policy Optimization. In Proceedings of the 32nd International Conference on Machine Learning (ICML), 2015.
+<a id="ref-6"></a>
 6. John Schulman, Philipp Moritz, Sergey Levine, Michael Jordan, and Pieter Abbeel. High-Dimensional Continuous Control Using Generalized Advantage Estimation. In International Conference on Learning Representations (ICLR), 2016.
+<a id="ref-7"></a>
 7. John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford, and Oleg Klimov. Proximal Policy Optimization Algorithms. arXiv:1707.06347, 2017.
