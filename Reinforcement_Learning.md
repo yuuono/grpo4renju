@@ -155,7 +155,7 @@ Q_\pi(s, a) & := \mathbb{E}_\pi\left[G_t \mid S_t=s, A_t=a \right] \\
 & = \mathbb{E}[R_{t+1} \mid S_t=s,A_t=a]+\gamma\ \mathbb{E}_\pi[G_{t+1} \mid S_t=s, A_t=a] \\
 \end{align}
 ```
-ここで， $Q_{\pi(s, a)}$ の行動 $a$ は，方策 $\pi$ には関係ないことに注意する．
+ここで， $Q_\pi(s, a)$ の行動 $a$ は，方策 $\pi$ には関係ないことに注意する．
 $Q_\pi(s, a)$ の行動 $a$ は自由に決定することができ，その行動の後は，方策 $\pi$ に従って行動する．
 最終行では，報酬 $R_{t+1}$ の期待値は方策 $\pi$ と無関係となるため除いた．
 
@@ -279,13 +279,15 @@ a^* = \arg \underset{a}{\max} Q_\pi(s, a)
 J_\pi(\theta) & = \mathbb{E}_{\tau \sim \pi_\theta}[G_0] \\
 & = \mathbb{E}_{\tau \sim \pi_\theta}\left[ \sum_{k=0}^{T-1} \gamma^k R_{k+1}
 \right]
+= \mathbb{E}_{\tau \sim \pi_\theta}\left[ \sum_{t=0}^{T-1} \gamma^t R_{t+1}
+\right]
 \end{align}
 ```
 であり，方策勾配定理より，この目的関数における方策勾配は， 
 ```math
 \nabla_\theta J_\pi(\theta)
 = \mathbb{E}_{\tau \sim \pi_\theta}
-\left[ \sum_{k=0}^{T-1}
+\left[ \sum_{t=0}^{T-1}
 \nabla_\theta \log \pi_\theta(a_t \mid s_t)\ G_0
 \right]
 ```
@@ -301,34 +303,34 @@ REINFORCEでは，目的関数の一部である $G_0$ を $G_{t}$ に変更し�
 ```math
 \nabla_\theta J(\theta)
 = \mathbb{E}_{\tau \sim \pi_\theta}
-\left[ \sum_{k=0}^{T-1}
+\left[ \sum_{t=0}^{T-1}
 \nabla_\theta \log \pi_\theta(a_t \mid s_t)\ G_0
 \right]
 = \mathbb{E}_{\tau \sim \pi_\theta}
-\left[ \sum_{k=0}^{T-1}
+\left[ \sum_{t=0}^{T-1}
 \nabla_\theta \log \pi_\theta(a_t \mid s_t)\ G_t\right]
 ```
 が等価となることを証明した．時刻 $t$ について，軌跡全体の報酬を
 ```math
-G_0 = \sum_{k=0}^{T-1} \gamma^k R_{k+1}= \sum_{k=0}^{t-1} \gamma^k R_{k+1} + \sum_{k=t}^{T-1} \gamma^k R_{k+1}
+G_0 = \sum_{t=0}^{T-1} \gamma^t R_{t+1}= \sum_{t=0}^{k-1} \gamma^t R_{t+1} + \sum_{t=k}^{T-1} \gamma^t R_{t+1}
 ``` 
 と分解することより，
 ```math
 \begin{align}
 \nabla_\theta J(\theta)
 & = \mathbb{E}_{\tau \sim \pi_\theta}
-\left[ \sum_{k=0}^{T-1}
+\left[ \sum_{t=0}^{T-1}
 \nabla_\theta \log \pi_\theta(a_t \mid s_t)\ G_0
 \right]\\
 & = \mathbb{E}_{\tau \sim \pi_\theta}
-\left[ \sum_{k=0}^{T-1}
-\nabla_\theta \log \pi_\theta(a_t \mid s_t)\ \sum_{k=0}^{t-1} \gamma^k R_{k+1} 
+\left[ \sum_{t=0}^{T-1}
+\nabla_\theta \log \pi_\theta(a_t \mid s_t)\ \sum_{t=0}^{k-1} \gamma^t R_{t+1} 
 \right] + \mathbb{E}_{\tau \sim \pi_\theta}
-\left[ \sum_{k=0}^{T-1}
-\nabla_\theta \log \pi_\theta(a_t \mid s_t)\ \sum_{k=t}^{T-1} \gamma^k R_{k+1} 
+\left[ \sum_{t=0}^{T-1}
+\nabla_\theta \log \pi_\theta(a_t \mid s_t)\ \sum_{t=k}^{T-1} \gamma^t R_{t+1} 
 \right]\\
 & = 0 + \mathbb{E}_{\tau \sim \pi_\theta}
-\left[ \sum_{k=0}^{T-1}
+\left[ \sum_{t=0}^{T-1}
 \nabla_\theta \log \pi_\theta(a_t \mid s_t)\ G_t\right]
 \end{align}
 ```
@@ -338,8 +340,7 @@ $G_t$ は，現在からの報酬となるので，the**reward-to-go**from that 
 ```math
 \nabla_\theta J(\theta)
 = \mathbb{E}_{\tau \sim \pi_\theta}
-\left[
-\nabla_\theta \log \pi_\theta(a_t \mid s_t)\ 
+\left[ \sum_{t=0}^{T-1} \nabla_\theta \log \pi_\theta(a_t \mid s_t)\ 
 \left( G_t- b\left(S_t\right) \right)
 \right]
 ```
@@ -348,8 +349,7 @@ $G_t$ は，現在からの報酬となるので，the**reward-to-go**from that 
 \begin{align}
 \nabla_\theta J(\theta)
 & = \mathbb{E}_{\tau \sim \pi_\theta}
-\left[
-\nabla_\theta \log \pi_\theta(a_t \mid s_t)\ 
+\left[ \sum_{t=0}^{T-1} \nabla_\theta \log \pi_\theta(a_t \mid s_t)\ 
 \left( G_t- V_\pi\left(S_t\right) \right)
 \right] \\
 \end{align}
@@ -359,26 +359,25 @@ $G_t$ は，現在からの報酬となるので，the**reward-to-go**from that 
 ```math
 \nabla_\theta J(\theta)
 = \mathbb{E}_{\tau \sim \pi_\theta}
-\left[\nabla_\theta \log \pi_\theta(a_t \mid s_t)\ Q_\pi\left(s_t, a_t\right)\right]
+\left[ \sum_{t=0}^{T-1} \nabla_\theta \log \pi_\theta(a_t \mid s_t)\ Q_\pi\left(s_t, a_t\right)\right]
 ```
 ものや， advantage 関数を用いた
 ```math
 \nabla_\theta J(\theta)
 = \mathbb{E}_{\tau \sim \pi_\theta}
-\left[
-\nabla_\theta \log \pi_\theta(a_t \mid s_t)\ A_\pi\left(s_t, a_t\right)
+\left[ \sum_{t=0}^{T-1} \nabla_\theta \log \pi_\theta(a_t \mid s_t)\ A_\pi\left(s_t, a_t\right)
 \right]
 ```
 ものがある．また，方策を勾配によって急激に変更させると，学習が崩壊するため，勾配を調整して，進ませることが重要である．一方で，少しずつしか更新できないため，局所最適解に陥りやすいという欠点もある．これをプログラムで実装する際には，方策損失（policy loss）として
 ```math
 L_\pi(\theta) = - \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}
-\left[ \log \pi_\theta(a_t \mid s_t)\ A_\pi\left(s_t, a_t\right)
+\left[ \sum_{t=0}^{T-1} \log \pi_\theta(a_t \mid s_t)\ A_\pi\left(s_t, a_t\right)
 \right]
 ```
 とすることで，自動微分によって方策勾配を計算する仕組みとなっている．訓練上で注意すべきは，方策勾配法でのロス関数は，通常の教師あり学習のロスとはかなり意味が異なる．強化学習において本当に最大化したいものは 収益期待値 $J_\pi(\theta)$ である．訓練実装上，上記のようなadvantage関数を用いた方策勾配で更新する時は，方策損失を
 ```math
 L_\pi(\theta) = - \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}
-\left[ \log \pi_\theta(a_t \mid s_t)\ A_\pi\left(s_t, a_t\right)
+\left[ \sum_{t=0}^{T-1} \log \pi_\theta(a_t \mid s_t)\ A_\pi\left(s_t, a_t\right)
 \right]
 ```
 と定義して，最小化する．
@@ -522,14 +521,14 @@ def reward_to_go(rewards: list[float], gamma: float) -> torch.Tensor:
     return torch.tensor(returns, dtype=torch.float32)
 
 
-def leave_one_out_baseline(returns: torch.Tensor) -> torch.Tensor:
-    """各サンプル i について，b_i = (sum_j G_j - G_i) / (N-1) を計算する．"""
-    if returns.numel() <= 1:
-        # N=1 ではleave-one-outが定義できないため，0を使う．
-        return torch.zeros_like(returns)
+def leave_one_out_baseline(trajectory_returns: torch.Tensor) -> torch.Tensor:
+    """各trajectory i について，b_i = (sum_j G_{j,0} - G_{i,0}) / (M-1) を計算する．"""
+    if trajectory_returns.numel() <= 1:
+        # M=1 ではleave-one-outが定義できないため，0を使う．
+        return torch.zeros_like(trajectory_returns)
 
-    total = returns.sum()
-    return (total - returns) / (returns.numel() - 1)
+    total = trajectory_returns.sum()
+    return (total - trajectory_returns) / (trajectory_returns.numel() - 1)
 
 
 def train_step(
@@ -550,11 +549,16 @@ def train_step(
 
     states = torch.tensor(all_states, dtype=torch.long)
     actions = torch.tensor(all_actions, dtype=torch.long)
-    returns = torch.cat(all_returns)
 
-    # 教育用の最小実装として，leave-one-out baselineを使う．
-    baselines = leave_one_out_baseline(returns)
-    advantages = returns - baselines
+    # 独立に収集した各trajectoryの完全なリターンからLOO baselineを作る．
+    trajectory_returns = torch.stack([episode_returns[0] for episode_returns in all_returns])
+    trajectory_baselines = leave_one_out_baseline(trajectory_returns)
+    advantages = torch.cat(
+        [
+            episode_returns - trajectory_baseline
+            for episode_returns, trajectory_baseline in zip(all_returns, trajectory_baselines)
+        ]
+    )
 
     # advantageは報酬から作った学習ターゲットであり，
     # 方策側から勾配を流してはいけない．
@@ -625,9 +629,9 @@ if __name__ == "__main__":
 | $\pi_\theta(a\mid s)$ | `Categorical(logits=policy(states))` | 状態ごとの行動確率分布 |
 | $a_t$ | `episode.actions[t]` | 方策から実際にサンプルした行動 |
 | $R_{t+1}$ | `episode.rewards[t]` | 行動後に環境が返した報酬 |
-| $G_t$ | `reward_to_go(...)` | 時刻 $t$ 以降の割引リターン |
-| $b_t$ | `leave_one_out_baseline(returns)` | 各サンプルの行動に依存しないbaseline |
-| $\hat A_t$ | `returns - baselines` | 今回の更新で使うadvantage推定値 |
+| $G_{i,t}$ | `reward_to_go(...)` | trajectory $i$ の時刻 $t$ 以降の割引リターン |
+| $b_i$ | `leave_one_out_baseline(trajectory_returns)` | 他のtrajectoryの完全なリターンから作るbaseline |
+| $\hat A_{i,t}$ | `episode_returns - trajectory_baseline` | 今回の更新で使うadvantage推定値 |
 | $\log\pi_\theta(a_t\mid s_t)$ | `distribution.log_prob(actions)` | 選択行動の対数確率 |
 | $\mathbb{E}[\cdot]$ | `.mean()` | サンプル平均による期待値の近似 |
 | $-\mathbb{E}[\log\pi_\theta A]$ | `policy_loss` | 最小化する方策損失 |
@@ -647,36 +651,37 @@ N=\sum_{i=1}^{M}T_i
 =-\frac{1}{N}
 \sum_{i=1}^{M}\sum_{t=0}^{T_i-1}
 \log\pi_\theta(a_{i,t}\mid s_{i,t})
-\left(G_{i,t}-b_{i,t}^{\mathrm{LOO}}\right)
+\left(G_{i,t}-b_i^{\mathrm{LOO}}\right)
 ```
 
-コードでは各episodeの `states`，`actions`，`returns` を平坦化した後，各サンプル $i$ について
+コードでは，独立に収集した各trajectoryの完全なリターン $G_{i,0}$ に対して
 ```math
-b_{i}^{\mathrm{LOO}}=\frac{\sum_j G_j-G_i}{N-1}
+b_{i}^{\mathrm{LOO}}=\frac{\sum_{j \ne i}G_{j,0}}{M-1}
 ```
-を計算しており，上式と一致する．
+を計算する．その後，trajectory $i$ に含まれる各時刻について $G_{i,t}-b_i^{\mathrm{LOO}}$ をadvantageとして用いる．
 
 #### leave-one-out baselineが理論的にきれいな理由
 
-leave-one-out baselineは，候補 $i$ のbaselineを
+Kool et al. のleave-one-out baselineは，同じ問題インスタンスから独立に生成した複数の完全な候補を比較する．候補 $i$ のbaselineを
 ```math
-b_i = \frac{1}{N-1}\sum_{j \ne i} R_j
+b_i = \frac{1}{M-1}\sum_{j \ne i} R_j
 ```
-のように作る考え方である．このとき，次の4点が成立するため，理論的に扱いやすい．
+のように作る考え方である．本コードのLineWorldでは，同じ初期状態から独立に収集したtrajectoryを候補とみなし，$R_i=G_{i,0}$ としてこの考え方を適用している。Kool et al. の設定そのものではないが，対象trajectoryをbaselineの集計から完全に除く点は同じである。このとき，次の4点が成立するため，理論的に扱いやすい．
 
-1. 候補 $i$ のbaselineから $R_i$ を除外する．
-2. そのbaseline $b_i$ は候補 $i$ の行動に依存しない．
+1. trajectory $i$ をbaselineの集計から完全に除外する．
+2. そのbaseline $b_i$ はtrajectory $i$ のいずれの行動にも依存しない．
 3. したがって，baseline項の期待勾配はEGLP lemmaにより0になる．
 4. 結果として，方策勾配の期待値を変えずに分散を下げられる．
 
 この観点は，REINFORCEにおけるbaseline設計の実践的整理として，Kool and van Hoof (2019) でも議論されている．
 
-一方，本節の最小実装で用いている
+同一trajectory内の別時刻の $G_{i,u}$ は，時刻 $t$ の行動 $A_{i,t}$ の結果を含み得る．したがって，全trajectory・全時刻のreturnを平坦化して，
 ```python
-baseline = returns.mean()
-advantages = returns - baseline
+flat_returns = torch.cat(all_returns)
+flat_baselines = leave_one_out_baseline(flat_returns)
+flat_advantages = flat_returns - flat_baselines
 ```
-は教育用のヒューリスティックなバッチbaselineである．現在サンプル自身のreturnも平均へ含むため，厳密には候補ごとのaction-independent baselineの条件を満たさず，小さなバイアスが入る可能性がある．
+とする方法は，厳密なaction-independent LOO baselineではない．対象時刻自身を除外しても，同一trajectoryの別時刻のreturnがbaselineに残るためである．
 
 <a id="reinforce-two-forward-passes"></a>
 #### なぜ収集時と更新時に方策を2回計算するのか
@@ -723,12 +728,20 @@ selected_log_probs = distribution.log_prob(actions)
 現在は，
 
 ```python
-baselines = leave_one_out_baseline(returns)
+trajectory_returns = torch.stack([episode_returns[0] for episode_returns in all_returns])
+trajectory_baselines = leave_one_out_baseline(trajectory_returns)
+advantages = torch.cat(
+    [
+        episode_returns - trajectory_baseline
+        for episode_returns, trajectory_baseline in zip(all_returns, trajectory_baselines)
+    ]
+)
 ```
 
-という状態に依存しないbaselineを使用している．これを状態価値モデル，
+というtrajectory単位の状態に依存しないbaselineを使用している．これを状態価値モデル，
 
 ```python
+returns = torch.cat(all_returns)
 values = value_model(states)
 advantages = returns - values.detach()
 ```
@@ -822,12 +835,12 @@ where\  \delta_t & = r_{t+1} + \gamma V_\pi(s_{t+1}) - V_\pi(s_t)\end{align}
 <a id="gae-extension"></a>
 #### この最小実装をGAEへ拡張するには
 
-前節のREINFORCE実装では，
+前節のREINFORCE実装では，各trajectoryの $G_{i,0}$ から作るLOO baselineを，同じtrajectory内の各時刻のreward-to-goから引いてadvantageを作った．概念的には，
 
 ```python
-returns = reward_to_go(episode.rewards, gamma)
-baselines = leave_one_out_baseline(returns)
-advantages = returns - baselines
+episode_returns = reward_to_go(episode.rewards, gamma)
+trajectory_baseline = leave_one_out_baseline(trajectory_returns)[i]
+advantages = episode_returns - trajectory_baseline
 ```
 
 として，終端までの実報酬からadvantageを作った．GAEへ拡張するには，状態価値モデル $V_\phi(s)$ を追加し，
@@ -1084,7 +1097,7 @@ GAE:
 ## 9. TRPO
 TRPOでは，ある方策 $\tilde{\pi}$と他の方策 $\pi$との収益期待値の差の公式
 ```math
-\mathbb{E}_{\tau \sim \tilde\pi_\theta}[G_0] = \mathbb{E}_{\tau \sim \pi_\theta}[G_0] + \mathbb{E}_{\tau \sim \tilde\pi_\theta}\left[ \sum_{k=0}^{T} \gamma^k A_\pi(s_t,a_t) \right]
+\mathbb{E}_{\tau \sim \tilde\pi_\theta}[G_0] = \mathbb{E}_{\tau \sim \pi_\theta}[G_0] + \mathbb{E}_{\tau \sim \tilde\pi_\theta}\left[ \sum_{k=0}^{T-1} \gamma^k A_\pi(s_k,a_k) \right]
 ```
 を元に，代理目的関数 (surrogate objective function) $L_{\mathrm{TRPO}}(\theta)$ として，
 ```math
@@ -1117,7 +1130,7 @@ L(\theta) = \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}\left[\frac{\pi_{\theta
 そのため，古い方策での確率と，新しい方策での確率の比が係数となる．
 これにより，同じバッチを使いながら，現在の方策が古い方策からどれくらいズレたかを ratio で追跡可能となり，この行動の確率を古い方策に比べてどれくらい変えたかを管理可能となる．
 古い方策で集めたデータを使って何回か更新しても，古い方策から離れすぎないようにしている．そのため，データ効率が通常の方策勾配法よりも良くなる．通常の方策勾配法では，すぐに，バッチ内のデータのみに最適化されてしまう．環境から軌跡を集めるのが高コストである強化学習では，よりデータ効率の良い手法が求められる．
-さらに，TRPOでは，訓練における学習率だけではなく，古い方策と新しい方策の距離を KLダイバージェンス $D_{KL}\left( \pi_{\theta_{\rm old}} \| \pi_{\theta}\right)$ が一定以下になるように制約をかけながら，更新することも提案されている．しかしながら，このKL制約付き最適化問題を解くには，ヘッセ行列が必要となるため，計算コストが高いという問題がある．以降のPPOで損失関数に入れることで解決されていく．
+さらに，TRPOでは，訓練における学習率だけではなく，古い方策と新しい方策の距離を KLダイバージェンス $D_{KL}\left( \pi_{\theta_{\rm old}} \| \pi_{\theta}\right)$ が一定以下になるように制約をかけながら更新する．このときTRPOは2次微分を利用するが，通常は巨大なヘッセ行列を明示的に構築せず，Fisher-vector productやHessian-vector productを用いた共役勾配法とline searchで近似的に解く．そのため，TRPOは一次勾配法のみで実装しやすい手法に比べて，計算と実装が複雑になりやすい．PPOはこの点を簡略化する方向の手法であり，PPO-PenaltyはKL項を目的関数へ入れる一方，PPO-ClipはKLを直接入れずratio clippingで更新幅を抑える．
 
 <a id="ppo"></a>
 ## 10. PPO
@@ -2045,7 +2058,7 @@ RenjuTransformer では，同じ局面から複数候補手を出し，TSS や�
 <a id="references"></a>
 ## 13. 参考文献
 
-1. Wouter Kool and Herke van Hoof. BUY 4 REINFORCE SAMPLES, GET A BASELINE FOR FREE! In ICLR 2019 Workshop: Deep RL Meets Structured Prediction, 2019.
+1. Wouter Kool, Herke van Hoof, and Max Welling. BUY 4 REINFORCE SAMPLES, GET A BASELINE FOR FREE! In ICLR 2019 Workshop: Deep RL Meets Structured Prediction, 2019.
 2. Ronald J. Williams. Simple Statistical Gradient-Following Algorithms for Connectionist Reinforcement Learning. Machine Learning, 8(3-4):229-256, 1992.
 3. Richard S. Sutton, David McAllester, Satinder Singh, and Yishay Mansour. Policy Gradient Methods for Reinforcement Learning with Function Approximation. In Advances in Neural Information Processing Systems 12 (NIPS), 1999.
 4. Vijay R. Konda and John N. Tsitsiklis. Actor-Critic Algorithms. In Advances in Neural Information Processing Systems 12 (NIPS), 1999.
