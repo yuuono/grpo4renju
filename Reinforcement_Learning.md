@@ -30,6 +30,7 @@
 - [11. GRPO](#grpo)
   - [コードセクション: Renju の trajectory-group GRPO](#grpo-code)
 - [12. まとめ](#summary)
+- [13. 参考文献](#references)
 
 <a id="notation"></a>
 ## 記法
@@ -521,6 +522,16 @@ def reward_to_go(rewards: list[float], gamma: float) -> torch.Tensor:
     return torch.tensor(returns, dtype=torch.float32)
 
 
+def leave_one_out_baseline(returns: torch.Tensor) -> torch.Tensor:
+    """各サンプル i について，b_i = (sum_j G_j - G_i) / (N-1) を計算する．"""
+    if returns.numel() <= 1:
+        # N=1 ではleave-one-outが定義できないため，0を使う．
+        return torch.zeros_like(returns)
+
+    total = returns.sum()
+    return (total - returns) / (returns.numel() - 1)
+
+
 def train_step(
     policy: Policy,
     optimizer: torch.optim.Optimizer,
@@ -541,9 +552,9 @@ def train_step(
     actions = torch.tensor(all_actions, dtype=torch.long)
     returns = torch.cat(all_returns)
 
-    # b(S_t) の簡単な例として，バッチ内リターンの平均を使う．
-    baseline = returns.mean()
-    advantages = returns - baseline
+    # 教育用の最小実装として，leave-one-out baselineを使う．
+    baselines = leave_one_out_baseline(returns)
+    advantages = returns - baselines
 
     # advantageは報酬から作った学習ターゲットであり，
     # 方策側から勾配を流してはいけない．
@@ -615,8 +626,8 @@ if __name__ == "__main__":
 | $a_t$ | `episode.actions[t]` | 方策から実際にサンプルした行動 |
 | $R_{t+1}$ | `episode.rewards[t]` | 行動後に環境が返した報酬 |
 | $G_t$ | `reward_to_go(...)` | 時刻 $t$ 以降の割引リターン |
-| $b(S_t)$ | `returns.mean()` | 分散を抑えるためのbaseline |
-| $\hat A_t$ | `returns - baseline` | 今回の更新で使うadvantage推定値 |
+| $b_t$ | `leave_one_out_baseline(returns)` | 各サンプルの行動に依存しないbaseline |
+| $\hat A_t$ | `returns - baselines` | 今回の更新で使うadvantage推定値 |
 | $\log\pi_\theta(a_t\mid s_t)$ | `distribution.log_prob(actions)` | 選択行動の対数確率 |
 | $\mathbb{E}[\cdot]$ | `.mean()` | サンプル平均による期待値の近似 |
 | $-\mathbb{E}[\log\pi_\theta A]$ | `policy_loss` | 最小化する方策損失 |
@@ -636,10 +647,36 @@ N=\sum_{i=1}^{M}T_i
 =-\frac{1}{N}
 \sum_{i=1}^{M}\sum_{t=0}^{T_i-1}
 \log\pi_\theta(a_{i,t}\mid s_{i,t})
-\left(G_{i,t}-\bar G\right)
+\left(G_{i,t}-b_{i,t}^{\mathrm{LOO}}\right)
 ```
 
-コードでは各episodeの `states`，`actions`，`returns` を平坦化してから `.mean()` しているため，この式と一致する．ここで $\bar G$ はバッチ内の全リターンの平均であり，状態に依存しないbaselineである．
+コードでは各episodeの `states`，`actions`，`returns` を平坦化した後，各サンプル $i$ について
+```math
+b_{i}^{\mathrm{LOO}}=\frac{\sum_j G_j-G_i}{N-1}
+```
+を計算しており，上式と一致する．
+
+#### leave-one-out baselineが理論的にきれいな理由
+
+leave-one-out baselineは，候補 $i$ のbaselineを
+```math
+b_i = \frac{1}{N-1}\sum_{j \ne i} R_j
+```
+のように作る考え方である．このとき，次の4点が成立するため，理論的に扱いやすい．
+
+1. 候補 $i$ のbaselineから $R_i$ を除外する．
+2. そのbaseline $b_i$ は候補 $i$ の行動に依存しない．
+3. したがって，baseline項の期待勾配はEGLP lemmaにより0になる．
+4. 結果として，方策勾配の期待値を変えずに分散を下げられる．
+
+この観点は，REINFORCEにおけるbaseline設計の実践的整理として，Kool and van Hoof (2019) でも議論されている．
+
+一方，本節の最小実装で用いている
+```python
+baseline = returns.mean()
+advantages = returns - baseline
+```
+は教育用のヒューリスティックなバッチbaselineである．現在サンプル自身のreturnも平均へ含むため，厳密には候補ごとのaction-independent baselineの条件を満たさず，小さなバイアスが入る可能性がある．
 
 <a id="reinforce-two-forward-passes"></a>
 #### なぜ収集時と更新時に方策を2回計算するのか
@@ -686,7 +723,7 @@ selected_log_probs = distribution.log_prob(actions)
 現在は，
 
 ```python
-baseline = returns.mean()
+baselines = leave_one_out_baseline(returns)
 ```
 
 という状態に依存しないbaselineを使用している．これを状態価値モデル，
@@ -747,13 +784,19 @@ L_\pi(\theta) = - \mathbb{E}_{\tau \sim \pi_{\theta_{\rm old}}}
 ```math
 \delta_t = r_{t+1} + \gamma V_\pi(s_{t+1}) - V_\pi(s_t) 
 ```
-を用いた手法である．なぜなら，TD 誤差がadvantage 関数の不偏推定量
+を用いた手法である．ここで，この不偏性は価値関数として真の $V_\pi$ を用いる理想条件で成り立つ．また，報酬が確率的な場合，期待値は次状態だけでなく報酬についても取る必要がある．したがって，
 ```math
 \begin{align}
-\mathbb{E}_{s_{t+1} \sim p\left(\cdot | s_t, a_t\right)} \left[r_{t+1} + \gamma V_\pi(s_{t+1}) - V_\pi(s_t)\right] & = \mathbb{E}_{s_{t+1} \sim p\left(\cdot | s_t, a_t\right)} \left[Q_\pi(s_t, a_t) - V_\pi(s_t)\right]= A_\pi(s_t, a_t) \\
+\mathbb{E}_{\substack{R_{t+1},S_{t+1} \\ \sim p(\cdot,\cdot\mid s_t,a_t)}} \left[R_{t+1} + \gamma V_\pi(S_{t+1}) - V_\pi(s_t)\right]
+&= Q_\pi(s_t, a_t) - V_\pi(s_t)
+= A_\pi(s_t, a_t) \\
 \end{align}
 ```
-である．TD誤差とは，環境モデルを使用せず，行動を１つ行う度に価値関数を更新する手法であるTD法に基づく概念である．
+となる．一方，実際の学習ではCriticとして近似値 $V_\phi$ を使うため，
+```math
+\delta_t^{(\phi)} = R_{t+1} + \gamma V_\phi(S_{t+1}) - V_\phi(S_t)
+```
+は一般には厳密な不偏推定量ではない．理想的に $V_\phi = V_\pi$ のときに上式の不偏性が回復する．TD誤差とは，環境モデルを使用せず，行動を１つ行う度に価値関数を更新する手法であるTD法に基づく概念である．
 TD法では，現在の状態価値関数 $V_\pi(s_t)$ を，現在の報酬 $r_t$ と次の状態価値関数を用いて，サンプル近似を行う．そして，この近似をTD誤差で評価し，状態価値関数を更新することで，適当な状態価値関数を計算し，方策の評価を行う．このように，推定値を使って別の推定値を更新することを ブートストラップ と言う．
 このTD法は，現在の状態価値関数を，1ステップ先の行動で評価するものであり，
 価値関数における分散が低い，すぐ次の報酬しか見ないので安定しやすいという利点と，価値関数の推定が間違っているとバイアスが大きくなるという欠点が存在する．そこで，これは2，3ステップのように，伸ばすことでより良くすることが可能になると考えられる．
@@ -783,7 +826,8 @@ where\  \delta_t & = r_{t+1} + \gamma V_\pi(s_{t+1}) - V_\pi(s_t)\end{align}
 
 ```python
 returns = reward_to_go(episode.rewards, gamma)
-advantages = returns - baseline
+baselines = leave_one_out_baseline(returns)
+advantages = returns - baselines
 ```
 
 として，終端までの実報酬からadvantageを作った．GAEへ拡張するには，状態価値モデル $V_\phi(s)$ を追加し，
@@ -797,7 +841,7 @@ advantages = returns - baseline
 \end{align}
 ```
 
-をtrajectoryの終端側から計算する．ここで $d_t$ は行動後にepisodeが終了した場合に1，継続する場合に0となる終端フラグである．$(1-d_t)$ を掛けることで，終端状態の先に存在しない価値をbootstrapしないようにする．
+をtrajectoryの終端側から計算する．ここで $d_t$ は行動後にepisodeが終了した場合に1，継続する場合に0となる終端フラグである．係数 $(1-d_t)$ を掛けることで，終端状態の先に存在しない価値をbootstrapしないようにする．
 
 まず，価値モデルを追加する．
 
@@ -1086,21 +1130,35 @@ TRPOのアイデアである，更新前の方策 $\pi_{\theta_{\rm old}}$ と�
 = \frac{\pi_\theta(a_t \mid s_t)}
 {\pi_{\theta_{\rm old}}(a_t \mid s_t)}
 ```
-を用いて，更新を制限する．さらに，クリップ幅 $\epsilon$ を用いて， $\rho_t$ をクリップすることで，より更新する幅を制限している．PPO の clipped objective function
+を用いて，更新を制限する．標準的な説明では，PPOは少なくとも次の2方式に分けて説明する．
+
+1. PPO-Clip
 ```math
-L_{\mathrm{PPO}}(\theta)
+L_{\mathrm{PPO\text{-}Clip}}(\theta)
 =
 \mathbb{E}_t
 \left[
 \min
 \left(
-\rho_t(\theta) A_{\pi_{\theta_{\rm old}}}(s_t,a_t),\,
-\mathrm{clip}(\rho_t(\theta), 1-\epsilon, 1+\epsilon) A_{\pi_{\theta_{\rm old}}}(s_t,a_t)
+\rho_t(\theta) A_t,\,
+\mathrm{clip}(\rho_t(\theta), 1-\epsilon, 1+\epsilon) A_t
 \right)
+\right]
+```
+
+2. PPO-Penalty（KLペナルティ型）
+```math
+L_{\mathrm{PPO\text{-}Penalty}}(\theta)
+=
+\mathbb{E}_t
+\left[
+\rho_t(\theta) A_t
 - \beta D_{\mathrm{KL}}\left(\pi_{\theta_{\rm old}}(\cdot \mid s_t)\ \|\ \pi_\theta (\cdot \mid s_t)\right)
 \right]
 ```
-と書ける．PPO の直感は次の通りである．
+と書ける．ここで $A_t$ は通常，$A_{\pi_{\theta_{\rm old}}}(s_t,a_t)$ またはその推定値を表す．
+
+本資料の後続コードは PPO-Clip を実装している．PPO-Clip の直感は次の通りである．
 - advantage が正の行動は，確率を上げたい
 - advantage が負の行動は，確率を下げたい
 - ただし，一度に大きく変えすぎると壊れるので，確率比を clip する
@@ -1108,7 +1166,7 @@ L_{\mathrm{PPO}}(\theta)
 - $\hat{A} < 0$の場合，選択行動の確率を下げたいが，$\rho_t \le 1 - \epsilon$となる改善は頭打ちにする．
 - 反対方向の悪化は，基本的に目的関数へ残る．
 
-また，TRPOからの改善として，KLダイバージェンスをロスに入れる手法もここで提案された．
+PPO-Penalty では，KL項で方策の変化を連続的に罰する．実装では $\beta$ を固定または適応的に調整する設計がある．
 PPOは基本的に，Actor-Critic で用いられ，この場合，状態価値関数 $V_\pi$ がcritic となる．
 PPOにおけるadvantage の推定には，Generalized Advantage Estimation (GAE)が用いられる．
 - Entropy正則化を行うことで，方策が早い段階で特定の行動だけに偏ることを防ぎ，探索を維持することが可能である．
@@ -1983,3 +2041,14 @@ clipped policy loss + KL - entropyでpolicyを更新
 Policy Gradient は，良い行動の確率を上げ，悪い行動の確率を下げる基本的な方策最適化である．PPO は，確率比を clip することで，方策が一度に変わりすぎることを防ぐ．GRPO は，PPO に近い更新を使いつつ，Critic の代わりに グループ内比較で advantage を作る．
 
 RenjuTransformer では，同じ局面から複数候補手を出し，TSS やルール報酬で比較できるため，GRPO と相性が良い．勝敗だけでなく，TSS による中間報酬を使うことで，疎な報酬を緩和しながら policy を改善できる
+
+<a id="references"></a>
+## 13. 参考文献
+
+1. Wouter Kool and Herke van Hoof. BUY 4 REINFORCE SAMPLES, GET A BASELINE FOR FREE! In ICLR 2019 Workshop: Deep RL Meets Structured Prediction, 2019.
+2. Ronald J. Williams. Simple Statistical Gradient-Following Algorithms for Connectionist Reinforcement Learning. Machine Learning, 8(3-4):229-256, 1992.
+3. Richard S. Sutton, David McAllester, Satinder Singh, and Yishay Mansour. Policy Gradient Methods for Reinforcement Learning with Function Approximation. In Advances in Neural Information Processing Systems 12 (NIPS), 1999.
+4. Vijay R. Konda and John N. Tsitsiklis. Actor-Critic Algorithms. In Advances in Neural Information Processing Systems 12 (NIPS), 1999.
+5. John Schulman, Sergey Levine, Philipp Moritz, Michael Jordan, and Pieter Abbeel. Trust Region Policy Optimization. In Proceedings of the 32nd International Conference on Machine Learning (ICML), 2015.
+6. John Schulman, Philipp Moritz, Sergey Levine, Michael Jordan, and Pieter Abbeel. High-Dimensional Continuous Control Using Generalized Advantage Estimation. In International Conference on Learning Representations (ICLR), 2016.
+7. John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford, and Oleg Klimov. Proximal Policy Optimization Algorithms. arXiv:1707.06347, 2017.
